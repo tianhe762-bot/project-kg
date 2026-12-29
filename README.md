@@ -108,10 +108,10 @@
 
 ## 快速开始
 
-### 方式一：Windows 单机版（免安装、双击即用）
+### 方式一：Windows 原生桌面应用（免安装、双击即用）
 
 1. 前往 [GitHub Releases](https://github.com/tianhe762-bot/project-kg/releases/latest) 下载 `Project-KG-windows-x64.zip` 并解压。
-2. 双击 **`Project-KG.exe`**，程序自动初始化内置数据库并在浏览器打开工作台。
+2. 双击 **`Project-KG.exe`**，直接以**独立原生桌面窗口（无黑框、不依赖浏览器标签页）**启动，并自动初始化内置 SQLite 数据库。
    - 默认账号：`admin` / `admin123456`（首次登录后请在右上角菜单修改密码）。
    - 数据目录：默认保存在 `%LOCALAPPDATA%\Project-KG\`；在 `.exe` 同目录放置空文件 `portable.flag` 即可切换为绿色便携模式。
 

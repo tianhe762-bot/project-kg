@@ -33,7 +33,7 @@ jobs:
       - name: Install Python Dependencies & PyInstaller
         run: |
           python -m pip install --upgrade pip
-          pip install -r app/backend/requirements.txt pyinstaller
+          pip install -r app/backend/requirements.txt pywebview pyinstaller
 
       - name: Package Project-KG.exe
         shell: pwsh
@@ -42,9 +42,11 @@ jobs:
             --noconfirm `
             --clean `
             --onefile `
+            --noconsole `
             --name Project-KG `
             --paths app `
             --add-data "app/web/dist;static" `
+            --collect-all webview `
             --hidden-import backend.main `
             --hidden-import uvicorn.logging `
             --hidden-import uvicorn.loops.auto `

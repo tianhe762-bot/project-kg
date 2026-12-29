@@ -1,4 +1,4 @@
-"""Project-KG Windows / Desktop 单文件免依赖启动器（内置 SQLite + FTS5 + Vue 3 前端）。"""
+"""Project-KG Windows 原生桌面窗口应用入口（pywebview + Edge WebView2 + 内置 SQLite/FTS5）。"""
 from __future__ import annotations
 
 import json
@@ -24,7 +24,6 @@ def _data_root() -> Path:
         return Path(os.environ["KG_DATA_DIR"]).resolve()
     if getattr(sys, "frozen", False):
         exe_dir = Path(sys.executable).resolve().parent
-        # 支持绿色便携模式：若 exe 同目录存在 portable.flag，则数据放在同目录 data/
         if (exe_dir / "portable.flag").exists():
             return exe_dir / "data"
     local_app = os.environ.get("LOCALAPPDATA")
@@ -55,7 +54,6 @@ def _load_or_init_desktop_secrets(appdata_dir: Path) -> dict:
 
 def _pick_port(preferred: int = 18080) -> int:
     for port in range(preferred, preferred + 100):
-        # 先探测是否已有其他服务在监听（防止 Windows 双栈/复用导致 bind 误判）
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
             probe.settimeout(0.15)
             if probe.connect_ex(("127.0.0.1", port)) == 0:
@@ -69,15 +67,16 @@ def _pick_port(preferred: int = 18080) -> int:
     return preferred
 
 
-def _open_browser_when_ready(url: str) -> None:
-    for _ in range(40):
+def _wait_ready(url: str, timeout_sec: float = 15.0) -> bool:
+    deadline = time.monotonic() + timeout_sec
+    while time.monotonic() < deadline:
         try:
             with urllib.request.urlopen(url + "/healthz", timeout=1) as resp:
                 if resp.status == 200:
-                    webbrowser.open(url)
-                    return
+                    return True
         except Exception:
-            time.sleep(0.25)
+            time.sleep(0.15)
+    return False
 
 
 def main() -> None:
@@ -115,21 +114,40 @@ def main() -> None:
     port = _pick_port(int(os.environ.get("WEB_PORT", "18080")))
     url = f"http://127.0.0.1:{port}"
 
-    print("=" * 56)
-    print("  Project-KG v3.0 Desktop (SQLite + FTS5 Embedded)")
-    print(f"  Web UI   : {url}")
-    print(f"  MCP URL  : {url}/mcp/")
-    print(f"  Data Dir : {data_root}")
-    print(f"  Default  : {sec['username']} / {sec['initial_password']} (登录后请在右上角修改)")
-    print("  Press Ctrl+C or close this window to stop.")
-    print("=" * 56)
-
-    threading.Thread(target=_open_browser_when_ready, args=(url,), daemon=True).start()
-
     import uvicorn
     from backend.main import app as fastapi_app
 
-    uvicorn.run(fastapi_app, host="127.0.0.1", port=port, log_level="warning")
+    # --noconsole 模式下 sys.stdout 可能为 None，禁用默认控制台日志格式器避免 isatty 异常
+    config = uvicorn.Config(fastapi_app, host="127.0.0.1", port=port, log_config=None)
+    server = uvicorn.Server(config)
+
+    srv_thread = threading.Thread(target=server.run, daemon=True)
+    srv_thread.start()
+    _wait_ready(url)
+
+    try:
+        import webview
+
+        webview.create_window(
+            "Project-KG · 知识图谱工作台",
+            url,
+            width=1380,
+            height=880,
+            min_size=(1024, 680),
+            text_select=True,
+        )
+        webview.start(private_mode=False)
+    except Exception:
+        # 极端环境下若系统缺少 WebView2，则自动降级到系统默认浏览器
+        webbrowser.open(url)
+        try:
+            while srv_thread.is_alive():
+                time.sleep(0.5)
+        except KeyboardInterrupt:
+            pass
+    finally:
+        server.should_exit = True
+        srv_thread.join(timeout=3)
 
 
 if __name__ == "__main__":
