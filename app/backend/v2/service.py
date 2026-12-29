@@ -814,8 +814,10 @@ def create_document(
     *,
     title: str = "",
     managed_by: str = "web",
+    create_only: bool = False,
     actor: str = "web",
     batch: str = "",
+    **_extra,
 ) -> dict:
     clean_path = (path or "").strip()
     if not clean_path:
@@ -859,7 +861,7 @@ def restore_document(ref: str, *, actor: str = "web", reason: str = "") -> dict:
         return {"id": doc["id"], "restored": True}
 
 
-def convert_document(ref: str, *, managed_by: str = "web", actor: str = "web") -> dict:
+def convert_document(ref: str, managed_by: str = "web", *, actor: str = "web", **_extra) -> dict:
     now = _now()
     with db.write_conn() as conn:
         doc = resolve.resolve_document(conn, ref)
@@ -889,19 +891,24 @@ def purge_document(ref: str, *, actor: str = "web") -> dict:
         return {"purged": True, "id": doc["id"]}
 
 
-def create_entity_section(ref: str, *, heading: str = "", text: str = "", actor: str = "web", batch: str = "") -> dict:
+def create_entity_section(ref: str, heading: str = "", text: str = "", *, actor: str = "web", batch: str = "", **_extra) -> dict:
     return create_section(entity_ref=ref, heading=heading, text=text, actor=actor, batch=batch)
 
 
 def create_section(
-    *,
     path: str = "",
     heading: str = "",
     text: str = "",
+    *,
+    title: str = "",
     order: int = 0,
+    anchor: str = "",
+    heading_path: str = "",
     entity_ref: str | None = None,
     actor: str = "web",
     batch: str = "",
+    sync: bool = False,
+    **_extra,
 ) -> dict:
     now = _now()
     sec_id = identity.new_id("Section")
@@ -939,14 +946,24 @@ def create_section(
 
 def update_section(
     ref: str,
+    text: str = "",
     *,
-    text: str,
     heading: str | None = None,
+    heading_path: str | None = None,
+    order: int | None = None,
+    anchor: str | None = None,
+    aliases: list[str] | None = None,
+    rev: int | None = None,
     expected_rev: int | None = None,
     expected_hash: str | None = None,
     actor: str = "web",
+    sync: bool = False,
+    file_write: bool = False,
     allow_file_managed: bool = False,
+    **_extra,
 ) -> dict:
+    if expected_rev is None and rev is not None:
+        expected_rev = rev
     now = _now()
     with db.write_conn() as conn:
         sec = resolve.resolve_section(conn, ref)
@@ -1007,7 +1024,18 @@ def purge_section(ref: str, *, actor: str = "web") -> dict:
 
 # ---- 附件与证据（兼容接口） -----------------------------------------------
 
-def add_asset(entity_ref: str, path: str, *, title: str = "", mime: str = "", size: int = 0, sha256: str = "", actor: str = "web") -> dict:
+def add_asset(
+    entity_ref: str,
+    path: str,
+    title: str = "",
+    mime: str = "",
+    size: int = 0,
+    sha256: str = "",
+    original_name: str = "",
+    *,
+    actor: str = "web",
+    **_extra,
+) -> dict:
     now = _now()
     asset_id = identity.new_id("Asset")
     with db.write_conn() as conn:
@@ -1050,5 +1078,5 @@ def remove_asset(asset_ref: str, entity_ref: str, *, actor: str = "web") -> None
         audit("asset.remove", actor=actor, target=ent["id"], details={"asset": row["id"]})
 
 
-def add_evidence(entity_ref: str, section_ref: str, *, evidence: dict | None = None, actor: str = "web") -> dict:
+def add_evidence(entity_ref: str, section_ref: str, evidence: dict | None = None, *, actor: str = "web", **_extra) -> dict:
     return {"ok": True, "entity_ref": entity_ref, "section_ref": section_ref}

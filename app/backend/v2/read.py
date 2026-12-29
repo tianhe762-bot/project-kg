@@ -211,6 +211,7 @@ def graph(
     limit: int = 300,
     labels: str | None = None,
     include_archived: bool = False,
+    include_issues: bool = True,
 ) -> dict:
     limit = max(1, min(500, int(limit or 300)))
     allowed_labels = set(x.strip() for x in (labels or "").split(",") if x.strip() in ENTITY_LABELS)
@@ -253,6 +254,8 @@ def graph(
             for er in ent_rows:
                 ent = resolve._row_to_entity(er)
                 if ent["label"] not in allowed_labels:
+                    continue
+                if not include_issues and ent["label"] == "Issue":
                     continue
                 if not include_archived and ent["status"] == "archived":
                     continue
