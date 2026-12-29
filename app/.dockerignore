@@ -1,0 +1,10 @@
+# 构建上下文排除项（v3：前端目录为 app/web；旧 app/frontend 已归档不再构建）
+web/node_modules
+web/dist
+web/.preview
+web/.vite
+frontend/node_modules
+frontend/dist
+**/__pycache__
+**/*.pyc
+.git
