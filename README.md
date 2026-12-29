@@ -108,12 +108,11 @@
 
 ## 快速开始
 
-### 方式一：Windows 原生桌面应用（免安装、双击即用）
+### 方式一：Windows 桌面安装版（推荐，支持自选目录与卸载向导）
 
-1. 前往 [GitHub Releases](https://github.com/tianhe762-bot/project-kg/releases/latest) 下载 `Project-KG-windows-x64.zip` 并解压。
-2. 双击 **`Project-KG.exe`**，直接以**独立原生桌面窗口（无黑框、不依赖浏览器标签页）**启动，并自动初始化内置 SQLite 数据库。
-   - 默认账号：`admin` / `admin123456`（首次登录后请在右上角菜单修改密码）。
-   - 数据目录：默认保存在 `%LOCALAPPDATA%\Project-KG\`；在 `.exe` 同目录放置空文件 `portable.flag` 即可切换为绿色便携模式。
+1. 前往 [GitHub Releases](https://github.com/tianhe762-bot/project-kg/releases/latest) 下载 **`Project-KG-Setup-x64.exe`**（或绿色便携版 `Project-KG-portable-x64.zip`）。
+2. 运行安装向导：默认安装至当前用户目录（免管理员 UAC 弹窗，也可自由改选 D 盘等任意目录），自动创建桌面快捷方式与卸载程序（`unins000.exe` / Windows 应用列表可一键卸载，卸载时询问是否保留个人知识库数据）。
+3. 双击桌面 **`Project-KG`** 图标：**无黑色命令行框、免登录直接进入仪表盘**，关闭窗口自动退出后台服务。
 
 ### 方式二：Linux / Docker 单容器部署
 

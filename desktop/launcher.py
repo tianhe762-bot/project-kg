@@ -1,6 +1,7 @@
-"""Project-KG Windows 原生桌面窗口应用入口（pywebview + Edge WebView2 + 内置 SQLite/FTS5）。"""
+"""Project-KG Windows 原生桌面窗口应用入口（免登录直进 + 单实例互斥 + 无黑框 + 内置 SQLite/FTS5）。"""
 from __future__ import annotations
 
+import ctypes
 import json
 import os
 import secrets
@@ -12,10 +13,14 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
+MUTEX_NAME = "ProjectKG_SingleInstance"
+
 
 def _base_dir() -> Path:
-    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
-        return Path(sys._MEIPASS)
+    if getattr(sys, "frozen", False):
+        if hasattr(sys, "_MEIPASS"):
+            return Path(sys._MEIPASS)
+        return Path(sys.executable).resolve().parent
     return Path(__file__).resolve().parent.parent
 
 
@@ -30,6 +35,27 @@ def _data_root() -> Path:
     if local_app:
         return Path(local_app) / "Project-KG"
     return Path.home() / ".project-kg"
+
+
+def _acquire_single_instance_mutex():
+    """Windows 单实例互斥量（同时供 Inno Setup 安装/卸载时检测运行中进程）。"""
+    if os.name != "nt":
+        return None
+    try:
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.CreateMutexW(None, False, MUTEX_NAME)
+        last_err = kernel32.GetLastError()
+        if last_err == 183:  # ERROR_ALREADY_EXISTS
+            # 已有实例运行：前置已有窗口并退出
+            user32 = ctypes.windll.user32
+            hwnd = user32.FindWindowW(None, "Project-KG · 知识图谱工作台")
+            if hwnd:
+                user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+                user32.SetForegroundWindow(hwnd)
+            sys.exit(0)
+        return handle
+    except Exception:
+        return None
 
 
 def _load_or_init_desktop_secrets(appdata_dir: Path) -> dict:
@@ -75,11 +101,12 @@ def _wait_ready(url: str, timeout_sec: float = 15.0) -> bool:
                 if resp.status == 200:
                     return True
         except Exception:
-            time.sleep(0.15)
+            time.sleep(0.12)
     return False
 
 
 def main() -> None:
+    _mutex = _acquire_single_instance_mutex()  # 保持句柄存活至进程退出
     base = _base_dir()
     data_root = _data_root()
     appdata = data_root / "appdata"
@@ -105,6 +132,7 @@ def main() -> None:
     os.environ.setdefault("STATIC_DIR", str(static_dir))
     os.environ.setdefault("KG_DB_PATH", str(appdata / "kg.db"))
     os.environ.setdefault("KG_AUTO_INIT", "true")
+    os.environ.setdefault("KG_DESKTOP_AUTO_LOGIN", "true")
     os.environ.setdefault("MCP_ENABLED", "true")
     os.environ.setdefault("MCP_ALLOW_WRITE", "true")
 
@@ -117,7 +145,6 @@ def main() -> None:
     import uvicorn
     from backend.main import app as fastapi_app
 
-    # --noconsole 模式下 sys.stdout 可能为 None，禁用默认控制台日志格式器避免 isatty 异常
     config = uvicorn.Config(fastapi_app, host="127.0.0.1", port=port, log_config=None)
     server = uvicorn.Server(config)
 
@@ -138,7 +165,6 @@ def main() -> None:
         )
         webview.start(private_mode=False)
     except Exception:
-        # 极端环境下若系统缺少 WebView2，则自动降级到系统默认浏览器
         webbrowser.open(url)
         try:
             while srv_thread.is_alive():
@@ -148,6 +174,7 @@ def main() -> None:
     finally:
         server.should_exit = True
         srv_thread.join(timeout=3)
+        del _mutex
 
 
 if __name__ == "__main__":

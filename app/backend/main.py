@@ -98,6 +98,9 @@ async def auth_middleware(request: Request, call_next):
                 status_code=503,
             )
         return await call_next(request)
+    # 本机桌面单人模式（仅监听 127.0.0.1 时开启）：免登录直进仪表盘（/mcp/ 仍强制校验 Bearer）
+    if settings.desktop_auto_login:
+        return await call_next(request)
     # 本机 AI/CLI：/api/v2/* 用 Bearer 令牌，跳过 Cookie/CSRF；actor 由调用方传入
     if path.startswith("/api/v2/"):
         bearer = _bearer_token(request)

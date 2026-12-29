@@ -1,4 +1,4 @@
-name: Build Windows EXE & Release
+name: Build Windows Setup & Portable Release
 
 on:
   push:
@@ -35,14 +35,15 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r app/backend/requirements.txt pywebview pyinstaller
 
-      - name: Package Project-KG.exe
+      - name: Build Project-KG (--onedir --noconsole)
         shell: pwsh
         run: |
           pyinstaller `
             --noconfirm `
             --clean `
-            --onefile `
+            --onedir `
             --noconsole `
+            --icon desktop/icon.ico `
             --name Project-KG `
             --paths app `
             --add-data "app/web/dist;static" `
@@ -55,24 +56,36 @@ jobs:
             --hidden-import uvicorn.lifespan.on `
             desktop/launcher.py
 
-      - name: Archive Windows Release ZIP
+      - name: Build Inno Setup Installer (Project-KG-Setup-x64.exe)
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path release-pkg | Out-Null
-          Copy-Item dist/Project-KG.exe release-pkg/Project-KG.exe
-          Copy-Item README.md release-pkg/README.md
-          Copy-Item LICENSE release-pkg/LICENSE
-          Compress-Archive -Path release-pkg/* -DestinationPath Project-KG-windows-x64.zip -Force
+          $ver = "${{ github.ref_name }}" -replace '^v', ''
+          if (-not ($ver -match '^\d+\.\d+\.\d+$')) { $ver = "3.2.0" }
+          iscc "/DMyAppVersion=$ver" desktop/installer.iss
 
-      - name: Upload Artifact
+      - name: Archive Portable ZIP
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release-portable | Out-Null
+          Copy-Item -Recurse dist/Project-KG/* release-portable/
+          New-Item -ItemType File -Force -Path release-portable/portable.flag | Out-Null
+          Copy-Item README.md release-portable/README.md
+          Copy-Item LICENSE release-portable/LICENSE
+          Compress-Archive -Path release-portable/* -DestinationPath Project-KG-portable-x64.zip -Force
+
+      - name: Upload Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: Project-KG-windows-x64
-          path: Project-KG-windows-x64.zip
+          path: |
+            release-setup/Project-KG-Setup-x64.exe
+            Project-KG-portable-x64.zip
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
-          files: Project-KG-windows-x64.zip
+          files: |
+            release-setup/Project-KG-Setup-x64.exe
+            Project-KG-portable-x64.zip

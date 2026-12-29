@@ -37,6 +37,7 @@ class Settings:
     mcp_enabled: bool = True
     mcp_allow_write: bool = True
     auto_init: bool = True
+    desktop_auto_login: bool = False
 
 
 def load() -> Settings:
@@ -64,4 +65,5 @@ def load() -> Settings:
         mcp_enabled=_bool(os.environ.get("MCP_ENABLED"), True),
         mcp_allow_write=_bool(os.environ.get("MCP_ALLOW_WRITE"), True),
         auto_init=_bool(os.environ.get("KG_AUTO_INIT"), True),
+        desktop_auto_login=_bool(os.environ.get("KG_DESKTOP_AUTO_LOGIN"), False),
     )
