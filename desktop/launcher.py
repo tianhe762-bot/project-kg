@@ -53,8 +53,13 @@ def _load_or_init_desktop_secrets(appdata_dir: Path) -> dict:
     return data
 
 
-def _pick_port(preferred: int = 8080) -> int:
-    for port in range(preferred, preferred + 50):
+def _pick_port(preferred: int = 18080) -> int:
+    for port in range(preferred, preferred + 100):
+        # 先探测是否已有其他服务在监听（防止 Windows 双栈/复用导致 bind 误判）
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            probe.settimeout(0.15)
+            if probe.connect_ex(("127.0.0.1", port)) == 0:
+                continue
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
             try:
                 s.bind(("127.0.0.1", port))
@@ -107,7 +112,7 @@ def main() -> None:
     if str(base / "app") not in sys.path:
         sys.path.insert(0, str(base / "app"))
 
-    port = _pick_port(int(os.environ.get("WEB_PORT", "8080")))
+    port = _pick_port(int(os.environ.get("WEB_PORT", "18080")))
     url = f"http://127.0.0.1:{port}"
 
     print("=" * 56)
