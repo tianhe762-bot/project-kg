@@ -65,7 +65,11 @@ def logout(request: Request):
 
 @router.get("/me")
 def me():
-    return {"authenticated": True, "username": credentials.current_username()}
+    return {
+        "authenticated": True,
+        "username": credentials.current_username(),
+        "desktop_mode": authlib.settings().desktop_auto_login,
+    }
 
 
 @router.post("/password")

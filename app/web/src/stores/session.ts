@@ -22,6 +22,7 @@ export interface PasswordResult {
 export const useSessionStore = defineStore('session', () => {
   const status = ref<SessionStatus>('booting')
   const username = ref('')
+  const desktopMode = ref(false)
   const booting = computed(() => status.value === 'booting')
   const authenticated = computed(() => status.value === 'authenticated')
 
@@ -32,11 +33,13 @@ export const useSessionStore = defineStore('session', () => {
     if (!force && bootPromise) return bootPromise
     bootPromise = (async () => {
       try {
-        const data = await authApi.me()
+        const data = (await authApi.me()) as { username?: string; desktop_mode?: boolean }
         username.value = typeof data?.username === 'string' ? data.username : ''
+        desktopMode.value = data?.desktop_mode === true
         status.value = 'authenticated'
       } catch {
         username.value = ''
+        desktopMode.value = false
         status.value = 'anonymous'
       }
     })()
@@ -82,5 +85,5 @@ export const useSessionStore = defineStore('session', () => {
     bootPromise = Promise.resolve()
   }
 
-  return { status, username, booting, authenticated, bootstrap, login, changePassword, logout, clear }
+  return { status, username, desktopMode, booting, authenticated, bootstrap, login, changePassword, logout, clear }
 })

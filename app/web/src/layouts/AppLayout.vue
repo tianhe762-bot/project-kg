@@ -118,7 +118,7 @@ function closeDrawer(): void {
             <path d="M16.5 12.2A7 7 0 0 1 7.8 3.5a7 7 0 1 0 8.7 8.7z" stroke-linejoin="round" />
           </svg>
         </NButton>
-        <NDropdown trigger="click" :options="userOptions" @select="onUserSelect">
+        <NDropdown v-if="!session.desktopMode" trigger="click" :options="userOptions" @select="onUserSelect">
           <button type="button" class="user-btn" :title="session.username || '用户'">
             <span class="user-avatar">{{ (session.username || 'K').slice(0, 1).toUpperCase() }}</span>
             <span class="user-name only-desktop">{{ session.username || '已登录' }}</span>

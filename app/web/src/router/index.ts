@@ -108,6 +108,8 @@ router.beforeEach(async (to) => {
   if (session.booting) await session.bootstrap()
 
   if (to.meta.guest === true) {
+    // 桌面免密模式不展示登录/改密页，直接回首页
+    if (session.desktopMode) return '/'
     // 已登录访问 /login?change=1：放行到改密表单（AppLayout 用户菜单入口），不弹回首页
     if (to.name === 'login' && to.query.change === '1') return true
     if (session.authenticated) {
