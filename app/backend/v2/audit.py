@@ -138,11 +138,20 @@ class _FallbackAudit:
 _AUDIT = None
 
 
-def audit():
+def audit(action: str | None = None, *, actor: str = "system", target: str = "", details=None, **kwargs):
     global _AUDIT
     if _AUDIT is None:
         try:
             _AUDIT = Audit()
         except Exception:  # noqa: BLE001 - 审计不可用不能阻断业务写
             _AUDIT = _FallbackAudit()
+    if action is None:
+        return _AUDIT
+    _AUDIT.record(
+        action,
+        actor=actor,
+        entity_id=kwargs.pop("entity_id", target),
+        after=kwargs.pop("after", details),
+        **kwargs,
+    )
     return _AUDIT

@@ -1,4 +1,6 @@
-"""运行配置：全部来自环境变量（.env -> compose -> 容器）。"""
+"""运行配置：全部来自环境变量（.env / Docker / 桌面启动器）。"""
+from __future__ import annotations
+
 import os
 from dataclasses import dataclass
 
@@ -18,10 +20,7 @@ def _int(raw: str | None, default: int) -> int:
 
 @dataclass(frozen=True)
 class Settings:
-    neo4j_uri: str
-    neo4j_user: str
-    neo4j_password: str
-    neo4j_database: str
+    db_path: str
     web_username: str
     web_password: str
     session_secret: str
@@ -37,7 +36,7 @@ class Settings:
     backups_dir: str = "/app/backups"
     mcp_enabled: bool = True
     mcp_allow_write: bool = True
-    auto_init: bool = False
+    auto_init: bool = True
 
 
 def load() -> Settings:
@@ -45,11 +44,10 @@ def load() -> Settings:
     session_secret = os.environ.get("WEB_SESSION_SECRET", "")
     if not web_password or not session_secret:
         raise RuntimeError("缺少 WEB_PASSWORD 或 WEB_SESSION_SECRET 环境变量")
+    appdata_dir = os.environ.get("APPDATA_DIR", "/app/appdata")
+    db_path = os.environ.get("KG_DB_PATH", os.path.join(appdata_dir, "kg.db"))
     return Settings(
-        neo4j_uri=os.environ.get("NEO4J_URI", "bolt://neo4j:7687"),
-        neo4j_user=os.environ.get("NEO4J_USER", "neo4j"),
-        neo4j_password=os.environ.get("NEO4J_PASSWORD", ""),
-        neo4j_database=os.environ.get("NEO4J_DATABASE", "neo4j"),
+        db_path=db_path,
         web_username=os.environ.get("WEB_USERNAME", "admin"),
         web_password=web_password,
         session_secret=session_secret,
@@ -57,7 +55,7 @@ def load() -> Settings:
         cookie_days=_int(os.environ.get("WEB_COOKIE_DAYS"), 30),
         cookie_secure=_bool(os.environ.get("WEB_COOKIE_SECURE"), False),
         uploads_dir=os.environ.get("UPLOADS_DIR", "/app/uploads"),
-        appdata_dir=os.environ.get("APPDATA_DIR", "/app/appdata"),
+        appdata_dir=appdata_dir,
         static_dir=os.environ.get("STATIC_DIR", "/app/static"),
         upload_max_image_mb=_int(os.environ.get("UPLOAD_MAX_IMAGE_MB"), 20),
         upload_max_video_mb=_int(os.environ.get("UPLOAD_MAX_VIDEO_MB"), 1024),
@@ -65,5 +63,5 @@ def load() -> Settings:
         backups_dir=os.environ.get("BACKUPS_DIR", "/app/backups"),
         mcp_enabled=_bool(os.environ.get("MCP_ENABLED"), True),
         mcp_allow_write=_bool(os.environ.get("MCP_ALLOW_WRITE"), True),
-        auto_init=_bool(os.environ.get("KG_AUTO_INIT"), False),
+        auto_init=_bool(os.environ.get("KG_AUTO_INIT"), True),
     )

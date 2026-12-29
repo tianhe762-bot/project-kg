@@ -1,0 +1,76 @@
+name: Build Windows EXE & Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: app/web/package-lock.json
+
+      - name: Build Web Frontend
+        working-directory: app/web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install Python Dependencies & PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r app/backend/requirements.txt pyinstaller
+
+      - name: Package Project-KG.exe
+        shell: pwsh
+        run: |
+          pyinstaller `
+            --noconfirm `
+            --clean `
+            --onefile `
+            --name Project-KG `
+            --paths app `
+            --add-data "app/web/dist;static" `
+            --hidden-import backend.main `
+            --hidden-import uvicorn.logging `
+            --hidden-import uvicorn.loops.auto `
+            --hidden-import uvicorn.protocols.http.auto `
+            --hidden-import uvicorn.protocols.websockets.auto `
+            --hidden-import uvicorn.lifespan.on `
+            desktop/launcher.py
+
+      - name: Archive Windows Release ZIP
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release-pkg | Out-Null
+          Copy-Item dist/Project-KG.exe release-pkg/Project-KG.exe
+          Copy-Item README.md release-pkg/README.md
+          Copy-Item LICENSE release-pkg/LICENSE
+          Compress-Archive -Path release-pkg/* -DestinationPath Project-KG-windows-x64.zip -Force
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Project-KG-windows-x64
+          path: Project-KG-windows-x64.zip
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: Project-KG-windows-x64.zip

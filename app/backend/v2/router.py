@@ -187,12 +187,13 @@ def upsert_entity(body: EntityBody):
 @router.get("/entities")
 def list_entities(label: str, q: str = "", limit: int = 200, offset: int = 0,
                   status: str | None = None, status_group: str | None = None,
-                  related_to: str | None = None, sort: str | None = None, order: str = "asc"):
-    """实体列表（v3）：status/status_group/related_to/sort/order 过滤与排序。"""
+                  related_to: str | None = None, parent: str | None = None,
+                  sort: str | None = None, order: str = "asc"):
+    """实体列表（v3/v4）：支持 status/status_group/related_to/parent/sort/order 过滤与排序。"""
     try:
         return read.list_entities(label, q=q, limit=limit, offset=offset, status=status,
                                   status_group=status_group, related_to=related_to,
-                                  sort=sort, order=order)
+                                  parent=parent, sort=sort, order=order)
     except Exception as exc:  # noqa: BLE001
         return _fail(exc)
 
@@ -236,6 +237,15 @@ def entity_evidence(ref: str, limit: int = 200):
         return _fail(exc)
 
 
+@router.get("/entities/{ref:path}/subtree")
+def entity_subtree(ref: str, max_depth: int = 3, include_archived: bool = False):
+    """ORBITS 子树递归视图（借鉴自树形知识库，便于 AI/前端一次拉回完整星系树）。"""
+    try:
+        return read.entity_subtree(ref, max_depth=max_depth, include_archived=include_archived)
+    except Exception as exc:  # noqa: BLE001
+        return _fail(exc)
+
+
 @router.get("/entities/{ref:path}")
 def get_entity(ref: str):
     try:
@@ -255,6 +265,7 @@ def update_entity(ref: str, body: dict):
             aliases_add=body.get("aliases_add"),
             aliases_remove=body.get("aliases_remove"),
             parent=body.get("parent"),
+            append_notes=body.get("append_notes"),
         )
     except Exception as exc:  # noqa: BLE001
         return _fail(exc)

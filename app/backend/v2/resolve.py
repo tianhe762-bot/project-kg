@@ -1,224 +1,146 @@
-"""v3 统一寻址（resolve）：四个 Scope，按唯一索引优先解析引用。
-
-顺序（docs/11 3.2）：
-  1. 不可变 id：^([a-z]+):([0-9a-hjkmnp-tv-z]{26})$ 且前缀在 scope.prefixes 内
-     → MATCH (n:<scope.label> {id:$ref})（唯一索引）；
-  2. key → MATCH (n:<scope.label> {key:$ref})（唯一索引）；
-  3. path（仅 DOCUMENT）→ MATCH (n:Document {path:$ref})；
-  4. aliases 扫描（ENTITY / SECTION）→ 命中 1 条返回，>1 条抛 AmbiguousRef（409）。
-
-Scope：
-  ENTITY   :Entity（活跃业务实体，by_alias=True）
-  ARCHIVED :Archived（回收站/恢复，by_alias=False）
-  SECTION  :Section（include_archived 参数控制是否含软归档节）
-  DOCUMENT :Document（by_path=True）
-
-调用方把 tx（neo4j Transaction）或 session 传入即可（两者都有 .run）。
-"""
+"""实体/文档/章节统一寻址（SQLite 版：id → key → aliases → name，多命中抛 AmbiguousRef 409）。"""
 from __future__ import annotations
 
-from dataclasses import dataclass
+import json
+import sqlite3
 
-from . import identity
 from .errors import AmbiguousRef, GatewayError
 
-ENTITY_LABELS: tuple[str, ...] = identity.NAMED_LABELS + identity.RECORD_LABELS
-_ENTITY_PREFIXES = frozenset(identity.TYPE_PREFIX[label] for label in ENTITY_LABELS)
 
-
-@dataclass(frozen=True)
-class Scope:
-    name: str
-    label: str
-    prefixes: frozenset[str]
-    by_alias: bool = False
-    by_path: bool = False
-
-
-ENTITY = Scope("entity", "Entity", _ENTITY_PREFIXES, by_alias=True)
-ARCHIVED = Scope("archived", "Archived", _ENTITY_PREFIXES, by_alias=False)
-SECTION = Scope("section", "Section", frozenset({"section"}), by_alias=True)
-DOCUMENT = Scope("document", "Document", frozenset({"document"}), by_alias=False, by_path=True)
-
-_SCOPES = {scope.name: scope for scope in (ENTITY, ARCHIVED, SECTION, DOCUMENT)}
-
-
-def _business_labels(labels) -> list[str]:
-    return [label for label in (labels or []) if label in ENTITY_LABELS]
-
-
-def archived_business_labels(node) -> list[str]:
-    """回收站节点：labels 只剩 :Archived，业务标签记录在 archived_labels 属性。"""
-    labels = [label for label in (node.get("archived_labels") or []) if label in ENTITY_LABELS]
-    if not labels:
-        labels = _business_labels(node.labels if hasattr(node, "labels") else [])
-    return labels
-
-
-def _entity_result(rec, scope: Scope):
-    if rec is None:
-        return None
-    node = rec["n"]
-    if scope.name == "archived":
-        labels = archived_business_labels(node)
-    else:
-        labels = _business_labels(rec.get("labels"))
-    if not labels:
-        return None
-    return node, labels[0]
-
-
-def _section_result(rec):
-    return rec["s"] if rec is not None else None
-
-
-def _candidate(node, label: str) -> dict:
+def _row_to_entity(row: sqlite3.Row) -> dict:
+    props = json.loads(row["props_json"] or "{}")
+    aliases = json.loads(row["aliases_json"] or "[]")
+    props["id"] = row["id"]
+    if row["key"]:
+        props["key"] = row["key"]
+    props["name"] = row["name"]
+    if row["status"] is not None:
+        props["status"] = row["status"]
+    props["rank"] = int(row["rank"])
+    if row["summary"] is not None:
+        props["summary"] = row["summary"]
+    props["aliases"] = aliases
+    if row["created_at"]:
+        props.setdefault("created_at", row["created_at"])
+    if row["updated_at"]:
+        props["updated_at"] = row["updated_at"]
     return {
-        "id": node.get("id"),
-        "key": node.get("key"),
-        "label": label,
-        "name": node.get("name") or node.get("id"),
+        "id": row["id"],
+        "key": row["key"],
+        "label": row["label"],
+        "labels": ["Entity", row["label"]],
+        "name": row["name"],
+        "status": row["status"] or "",
+        "rank": int(row["rank"]),
+        "summary": row["summary"] or "",
+        "aliases": aliases,
+        "props": props,
+        "deleted_at": row["deleted_at"],
+        "deleted_by": row["deleted_by"] or "",
+        "delete_reason": row["delete_reason"] or "",
+        "merged_into": row["merged_into"] or "",
+        "created_at": row["created_at"] or "",
+        "updated_at": row["updated_at"] or "",
     }
 
 
-def _alias_hits(runner, ref: str, scope: Scope, *, include_archived: bool = True) -> list[dict]:
-    where = "$ref IN coalesce(n.aliases, [])"
-    if scope.name == "section" and not include_archived:
-        where += " AND n.archived_at IS NULL"
-    rows = runner.run(
-        "MATCH (n:" + scope.label + ") WHERE " + where + " "
-        "RETURN n, labels(n) AS labels LIMIT 25",
-        ref=ref,
-    ).data()
-    return rows
-
-
-def _pick_alias(runner, ref: str, scope: Scope, *, include_archived: bool = True):
-    rows = _alias_hits(runner, ref, scope, include_archived=include_archived)
-    if not rows:
-        return None
-    if len(rows) > 1:
-        candidates = []
-        for row in rows:
-            node = row["n"]
-            if scope.name == "archived":
-                labels = archived_business_labels(node)
-                label = labels[0] if labels else ""
-            else:
-                labels = _business_labels(row.get("labels"))
-                label = labels[0] if labels else ""
-            candidates.append(_candidate(node, label))
-        raise AmbiguousRef(ref, candidates)
-    return rows[0]
-
-
-def resolve_entity(runner, ref: str, *, scope: Scope = ENTITY):
-    """解析实体引用；返回 (node, business_label) 或 None。
-
-    scope 仅接受 ENTITY / ARCHIVED。
-    """
-    if not isinstance(ref, str) or not ref.strip():
-        return None
-    if scope.name not in ("entity", "archived"):
-        raise ValueError("resolve_entity 只接受 ENTITY / ARCHIVED scope")
-    ref = ref.strip()
-
-    parsed = identity.parse_id(ref)
-    if parsed is not None and parsed[0] in scope.prefixes:
-        rec = runner.run(
-            "MATCH (n:" + scope.label + " {id:$ref}) RETURN n, labels(n) AS labels LIMIT 1",
-            ref=ref,
-        ).single()
-        found = _entity_result(rec, scope)
-        if found is not None:
-            return found
-
-    rec = runner.run(
-        "MATCH (n:" + scope.label + " {key:$ref}) RETURN n, labels(n) AS labels LIMIT 1",
-        ref=ref,
-    ).single()
-    found = _entity_result(rec, scope)
-    if found is not None:
-        return found
-
-    if scope.by_alias:
-        row = _pick_alias(runner, ref, scope)
-        if row is not None:
-            return _entity_result(row, scope)
-    return None
-
-
-def resolve_ref(runner, ref: str, *, include_archived: bool = False):
-    """统一实体引用解析（id → key → aliases）；未命中抛 404 GatewayError。
-
-    include_archived=True 时，活跃 :Entity 未命中后会继续查找回收站 :Archived。
-    返回 (node, business_label)。
-    """
-    text = str(ref or "").strip()
+def resolve_entity(
+    conn: sqlite3.Connection,
+    ref: str,
+    *,
+    include_archived: bool = False,
+    label: str | None = None,
+) -> dict | None:
+    """按 id -> key -> aliases -> name 顺序解析实体；多命中抛 AmbiguousRef(409)。"""
+    text = (ref or "").strip()
     if not text:
-        raise GatewayError("实体引用不能为空", status=400)
-    found = resolve_entity(runner, text, scope=ENTITY)
-    if found is None and include_archived:
-        found = resolve_entity(runner, text, scope=ARCHIVED)
-    if found is None:
-        raise GatewayError(f"节点不存在：{text}", status=404)
-    return found
-
-
-def resolve_section(runner, ref: str, include_archived: bool = True):
-    """解析 Section 引用（id → key → aliases）；返回 Node 或 None。"""
-    if not isinstance(ref, str) or not ref.strip():
         return None
-    ref = ref.strip()
-    suffix = "" if include_archived else " AND n.archived_at IS NULL"
+    where_alive = "" if include_archived else " AND deleted_at IS NULL"
+    where_lbl = " AND label = ?" if label else ""
+    extra = (label,) if label else ()
 
-    parsed = identity.parse_id(ref)
-    if parsed is not None and parsed[0] in SECTION.prefixes:
-        rec = runner.run(
-            "MATCH (n:Section {id:$ref}) WHERE true" + suffix + " RETURN n AS s LIMIT 1",
-            ref=ref,
-        ).single()
-        if rec is not None:
-            return _section_result(rec)
+    # 1. id 精确匹配
+    row = conn.execute(
+        f"SELECT * FROM entities WHERE id = ?{where_alive}{where_lbl} LIMIT 1",
+        (text, *extra),
+    ).fetchone()
+    if row:
+        return _row_to_entity(row)
 
-    rec = runner.run(
-        "MATCH (n:Section {key:$ref}) WHERE true" + suffix + " RETURN n AS s LIMIT 1",
-        ref=ref,
-    ).single()
-    if rec is not None:
-        return _section_result(rec)
+    # 2. key 精确匹配
+    row = conn.execute(
+        f"SELECT * FROM entities WHERE key = ?{where_alive}{where_lbl} LIMIT 1",
+        (text, *extra),
+    ).fetchone()
+    if row:
+        return _row_to_entity(row)
 
-    row = _pick_alias(runner, ref, SECTION, include_archived=include_archived)
-    if row is not None:
-        return row["n"]
+    # 3. aliases 精确匹配（大小写不敏感）
+    lowered = text.lower()
+    rows = conn.execute(
+        f"SELECT * FROM entities WHERE aliases_json != '[]'{where_alive}{where_lbl}",
+        extra,
+    ).fetchall()
+    alias_hits = []
+    for r in rows:
+        aliases = json.loads(r["aliases_json"] or "[]")
+        if any(str(a).strip().lower() == lowered for a in aliases):
+            alias_hits.append(_row_to_entity(r))
+    if len(alias_hits) == 1:
+        return alias_hits[0]
+    if len(alias_hits) > 1:
+        raise AmbiguousRef(
+            f"别名 '{text}' 命中 {len(alias_hits)} 个实体，请改用 id 或 key",
+            candidates=[{"id": x["id"], "key": x["key"], "label": x["label"], "name": x["name"]} for x in alias_hits[:10]],
+        )
+
+    # 4. name 精确匹配（大小写不敏感）
+    name_rows = conn.execute(
+        f"SELECT * FROM entities WHERE lower(name) = ?{where_alive}{where_lbl}",
+        (lowered, *extra),
+    ).fetchall()
+    if len(name_rows) == 1:
+        return _row_to_entity(name_rows[0])
+    if len(name_rows) > 1:
+        hits = [_row_to_entity(r) for r in name_rows]
+        raise AmbiguousRef(
+            f"名称 '{text}' 命中 {len(hits)} 个实体，请改用 id 或 key",
+            candidates=[{"id": x["id"], "key": x["key"], "label": x["label"], "name": x["name"]} for x in hits[:10]],
+        )
     return None
 
 
-def resolve_document(runner, ref: str):
-    """解析 Document 引用（id → key → path）；返回 Node 或 None。"""
-    if not isinstance(ref, str) or not ref.strip():
+def require_entity(
+    conn: sqlite3.Connection,
+    ref: str,
+    *,
+    include_archived: bool = False,
+    label: str | None = None,
+) -> dict:
+    hit = resolve_entity(conn, ref, include_archived=include_archived, label=label)
+    if not hit:
+        raise GatewayError(f"实体不存在：{ref}", status=404, code="not_found")
+    return hit
+
+
+def resolve_document(conn: sqlite3.Connection, ref: str) -> sqlite3.Row | None:
+    text = (ref or "").strip()
+    if not text:
         return None
-    ref = ref.strip()
-
-    parsed = identity.parse_id(ref)
-    if parsed is not None and parsed[0] in DOCUMENT.prefixes:
-        rec = runner.run("MATCH (n:Document {id:$ref}) RETURN n AS d LIMIT 1", ref=ref).single()
-        if rec is not None:
-            return rec["d"]
-
-    rec = runner.run("MATCH (n:Document {key:$ref}) RETURN n AS d LIMIT 1", ref=ref).single()
-    if rec is not None:
-        return rec["d"]
-
-    if DOCUMENT.by_path:
-        rec = runner.run("MATCH (n:Document {path:$ref}) RETURN n AS d LIMIT 1", ref=ref).single()
-        if rec is not None:
-            return rec["d"]
+    for col in ("id", "key", "path"):
+        row = conn.execute(f"SELECT * FROM documents WHERE {col} = ? LIMIT 1", (text,)).fetchone()
+        if row:
+            return row
     return None
 
 
-def get_scope(name: str) -> Scope:
-    try:
-        return _SCOPES[name]
-    except KeyError as exc:  # pragma: no cover - 防御性
-        raise GatewayError("非法 scope：" + str(name)) from exc
+def resolve_section(conn: sqlite3.Connection, ref: str, *, include_archived: bool = True) -> sqlite3.Row | None:
+    text = (ref or "").strip()
+    if not text:
+        return None
+    extra = "" if include_archived else " AND archived_at IS NULL"
+    for col in ("id", "key"):
+        row = conn.execute(f"SELECT * FROM sections WHERE {col} = ?{extra} LIMIT 1", (text,)).fetchone()
+        if row:
+            return row
+    return None
