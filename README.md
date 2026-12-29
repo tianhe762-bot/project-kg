@@ -1,21 +1,108 @@
-# Project-KG v3.0
+<div align="center">
 
-一个极轻量、高颜值的**私有知识图谱工作台**（Vue 3 + AntV G6 + FastAPI + 内置 SQLite/FTS5 + 原生 AI MCP）。
+# Project-KG
 
-> **档案为主，图谱为辅，单容器 ~45 MB 内存，Windows 双击 `.exe` 即用。**
+**轻量级私有知识图谱工作台 · 专为个人与小团队基础设施、项目资产与故障复盘打造**
+
+[![Release](https://img.shields.io/github/v/release/tianhe762-bot/project-kg?style=flat-square&color=blue)](https://github.com/tianhe762-bot/project-kg/releases)
+[![CI](https://img.shields.io/github/actions/workflow/status/tianhe762-bot/project-kg/ci.yml?style=flat-square&label=CI)](https://github.com/tianhe762-bot/project-kg/actions)
+[![Docker](https://img.shields.io/badge/Docker-GHCR%20amd64%20%2F%20arm64-2496ED?style=flat-square&logo=docker&logoColor=white)](https://github.com/tianhe762-bot/project-kg/pkgs/container/project-kg)
+[![Windows](https://img.shields.io/badge/Windows-Standalone%20EXE-0078D6?style=flat-square&logo=windows&logoColor=white)](https://github.com/tianhe762-bot/project-kg/releases/latest)
+[![License](https://img.shields.io/github/license/tianhe762-bot/project-kg?style=flat-square)](./LICENSE)
+
+**档案为主 · 图谱为辅 · 内置 SQLite/FTS5（~40 MB 内存） · 原生 AI MCP 读写网关**
+
+</div>
 
 ---
 
-## 核心特性
+## 为什么做 Project-KG？
 
-- **极简架构、极低占用**：v3.0 内置 **SQLite (WAL) + FTS5 全文索引**，告别笨重的外部图数据库与 JVM；单容器内存仅 **~45 MB**，**1 秒启动**，单文件 `kg.db` 复制即备份。
-- **五级天体星图模型（Schema v4.0）**：`Core`(0级奇点) → `Server`(1级恒星) → `Project`(2级行星) → `Service`(3级卫星) → `Issue`(4级陨石)，严格约束 `ORBITS` 单亲主干防环与 `DEPENDS_ON` / `AFFECTS` 关系网络。
-- **直观高效的工作台 UI**：
-  - 仪表盘总览、五大项结构化表格（页内筛选 / 状态徽标 / 排序 / 分页 / 新建实体 + 相似查重）。
-  - 维基档案详情页（Markdown 备注、别名管理、正反向关系分组、一键「+ 新建子节点」与「在图谱查看」）。
-  - 自研确定性「嵌套星系」自然星空图谱（AntV G6 v5），支持缩放分级标签 LOD、轨道圈渲染、深色/浅色主题。
-  - 全局 **`Ctrl/Cmd + K`** 快捷搜索与页面跳转。
-- **内置 AI MCP 读写网关（`/mcp/`）**：支持 Streamable HTTP（JSON-RPC 2.0），包含 19 个领域工具（含 `get_subtree` 子树递归、`append_notes` 增量追加备注、`backup_now` 在线原子热备等）。
+通用树形笔记软件擅长记长文，但在管理**服务器、部署项目、运行服务与故障复盘**时，往往缺乏结构化状态一览、严格关系约束与自动拓扑视图；而传统图数据库（如 Neo4j）动辄占用 1.5–2 GB 内存与独立 JVM，对个人和小团队过于笨重。
+
+**Project-KG v3.0** 将两者优势合一：
+- **内置 SQLite (WAL) + FTS5 全文引擎**：单容器运行仅占 **~40 MB 内存**，**1 秒启动**，全库单个 `kg.db` 文件复制即备份。
+- **双端开箱即用**：Linux 提供单容器 Docker 镜像（`amd64` / `arm64`），Windows 提供 **18 MB 免安装单文件 `.exe`**，双击即用。
+- **AI 原生协作**：内置 Streamable HTTP **MCP 服务（`/mcp/`）**，让 Claude / Cursor / Antigravity 等 AI 助手直接按 Schema 读写你的资产图谱。
+
+---
+
+## 界面预览
+
+### 1. 仪表盘总览
+一眼掌握全局实体计数、离线服务器、未解决故障、状态分布条形图与备份健康状态。
+
+![仪表盘总览](docs/screenshots/dashboard.png)
+
+### 2. 五大项结构化档案列表
+按类型提供专用字段列（IP、端口、所属宿主、状态徽标），支持**页内实时关键词筛选**、状态分组过滤、排序、分页以及**新建实体（自带相似条目防重提醒）**。
+
+![结构化档案列表](docs/screenshots/entity-list.png)
+
+### 3. 维基档案详情页
+支持 Markdown 摘要与备注、别名增删、归属上级改挂、正/反向关系分组、一键「**+ 新建子节点**」与「**在图谱查看**」，内置局部关系子图。
+
+![实体维基详情页](docs/screenshots/entity-detail.png)
+
+### 4. 自研「嵌套星系」自然星空图谱
+基于 AntV G6 v5 自研确定性 360° 嵌套星系布局算法，带虚线引力轨道圈、五级天体视觉阶梯、缩放分级标签 LOD、离线状态标识与未解决故障角标。
+
+![全局星系图谱](docs/screenshots/graph-star.png)
+
+### 5. 深色模式 & `Ctrl / Cmd + K` 全局快捷搜索
+随时随地按下 `Ctrl + K`（macOS 为 `Cmd + K`）即时检索全库实体或快速跳转页面，支持键盘 `↑↓` 选择与回车直达。
+
+![深色模式与全局快捷搜索](docs/screenshots/quick-search-dark.png)
+
+---
+
+## 核心功能详解
+
+### 1. 五级天体星图数据模型（Schema v4.0）
+
+严格的数据模型既保证人类浏览清晰，也防止 AI 写入脏数据：
+
+| 星级 | 实体类型 | 中文名 | 典型用途 | 内置状态枚举 |
+| :---: | --- | --- | --- | --- |
+| **0级** | `Core` | 奇点 | 全局唯一中心根节点 | `active` |
+| **1级** | `Server` | 服务器 | 物理机 / VPS / 边缘设备 / NAS | `online` / `offline` / `limited` / `archived` / `unknown` |
+| **2级** | `Project` | 项目 | 业务系统 / 独立项目 / 运维专题 | `active` / `paused` / `planned` / `external` / `archived` |
+| **3级** | `Service` | 服务 | 容器 / API / 数据库 / 网关进程 | `running` / `stopped` / `archived` / `unknown` |
+| **4级** | `Issue` | 故障处理 | 故障记录 / 排障过程 / 解决方案 | `open` / `unfixed` / `workaround` / `fixed` / `wontfix` / `invalid` / `by_design` / `archived` |
+
+**三种关系与内置防错约束**：
+- **`ORBITS`（主干归属树）**：每个非奇点实体有且仅有 1 条归属上级，服务端强制校验**禁止成环**与**上级星级 ≤ 下级星级**。
+- **`DEPENDS_ON`（横向依赖）**：表达服务/项目间的依赖关系，默认防环校验。
+- **`AFFECTS`（故障影响）**：将故障关联到受影响的服务器、项目或服务，在图谱与详情页高亮预警。
+
+### 2. 完整工作台操作闭环
+- **新建与防重**：列表页支持新建对应类型实体；详情页支持「+ 新建子节点」自动带入当前节点为 `ORBITS` 上级；输入名称时实时调用 `/api/v2/entities/similar` 提示相似条目。
+- **合并与安全回收站**：支持将重复实体原子合并（自动归并关系、别名与备注）；软删除进入回收站，支持一键恢复或二次确认永久清理；支持业务归档（含项目级联归档下属服务与故障）。
+- **文档中心与版本历史**：支持多章节 Markdown 文档管理、乐观锁并发保护（`rev` / `source_hash`）与历史版本回溯。
+- **SQLite 原生原子热备**：在「管理」页一键触发在线原子热备（输出 `.db` + `.sha256` 校验文件），支持自动滚动清理策略配置。
+
+### 3. 内置 AI MCP 读写网关（`/mcp/`）
+
+遵循 Streamable HTTP（JSON-RPC 2.0）协议，凭 `Authorization: Bearer <KG_WRITE_TOKEN>` 即可直连 AI 助手，且可在管理页一键切换总开关与只读/读写权限：
+
+| 分类 | 内置 MCP 工具（共 19 个） |
+| --- | --- |
+| **只读检索（9）** | `overview`、`search`、`get_context`、`get_subtree`（递归星系子树）、`list_entities`（支持 `parent` 筛选）、`list_documents`、`get_document`、`health`、`describe_schema` |
+| **写入治理（10）** | `upsert_entity`、`update_entity`（支持 `append_notes` 增量追加）、`relate`、`unrelate`、`archive_entity`、`restore_entity`、`merge_entities`、`create_section`、`update_section`、`backup_now` |
+
+**MCP 客户端配置示例**：
+```json
+{
+  "mcpServers": {
+    "project-kg": {
+      "url": "http://127.0.0.1:8080/mcp/",
+      "headers": {
+        "Authorization": "Bearer <YOUR_KG_WRITE_TOKEN>"
+      }
+    }
+  }
+}
+```
 
 ---
 
@@ -23,9 +110,10 @@
 
 ### 方式一：Windows 单机版（免安装、双击即用）
 
-1. 前往 [GitHub Releases](https://github.com/tianhe762-bot/project-kg/releases) 下载 `Project-KG-windows-x64.zip` 并解压。
-2. 双击运行 **`Project-KG.exe`**，程序会自动初始化本地数据库并在浏览器打开工作台（默认账号 `admin` / `admin123456`，登录后请在右上角修改密码）。
-3. 数据默认存放在 `%LOCALAPPDATA%\Project-KG\`（在 `Project-KG.exe` 同目录放一个空文件 `portable.flag` 可切换为绿色便携模式）。
+1. 前往 [GitHub Releases](https://github.com/tianhe762-bot/project-kg/releases/latest) 下载 `Project-KG-windows-x64.zip` 并解压。
+2. 双击 **`Project-KG.exe`**，程序自动初始化内置数据库并在浏览器打开工作台。
+   - 默认账号：`admin` / `admin123456`（首次登录后请在右上角菜单修改密码）。
+   - 数据目录：默认保存在 `%LOCALAPPDATA%\Project-KG\`；在 `.exe` 同目录放置空文件 `portable.flag` 即可切换为绿色便携模式。
 
 ### 方式二：Linux / Docker 单容器部署
 
@@ -34,23 +122,30 @@ git clone https://github.com/tianhe762-bot/project-kg.git
 cd project-kg
 cp .env.example .env
 chmod 600 .env
-# 编辑 .env 设置 WEB_PASSWORD / WEB_SESSION_SECRET / KG_WRITE_TOKEN
+```
+
+编辑 `.env`，替换以下安全密钥（可用 `openssl rand -hex 24` 生成）：
+- `WEB_PASSWORD`：Web 登录密码
+- `WEB_SESSION_SECRET`：会话签名密钥
+- `KG_WRITE_TOKEN`：AI MCP 与 CLI 写库令牌
+
+启动单容器服务：
+```bash
 docker compose up -d
 ```
 
-启动完成后访问 `http://<your-host>:8080` 即可使用（首次空库自动初始化 Schema v4.0 与中心根节点）。
+访问 `http://<your-host>:8080` 即可使用（首次启动自动初始化 Schema v4.0 与中心根节点）。
 
 ---
 
-## 接入 AI MCP 服务
+## 技术栈
 
-服务内置 Streamable HTTP MCP 端点：`http://<your-host>:8080/mcp/`，请求头携带：
-
-```http
-Authorization: Bearer <KG_WRITE_TOKEN>
-```
-
-可在网页「管理」页随时切换 MCP 总开关或只读/读写权限。
+| 层级 | 技术选型 |
+| --- | --- |
+| **前端** | Vue 3.5 + TypeScript + Vite 6 + Naive UI + AntV G6 v5 + Pinia + `md-editor-v3` |
+| **后端** | Python 3.13 + FastAPI + Uvicorn + ItsDangerous |
+| **存储引擎** | 内置 SQLite (WAL) + FTS5 全文检索（单文件 `kg.db`，0 外部依赖） |
+| **分发方式** | Docker 多架构单容器（`amd64` / `arm64`） + PyInstaller Windows 单文件 `.exe` |
 
 ---
 
