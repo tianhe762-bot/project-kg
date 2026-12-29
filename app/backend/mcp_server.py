@@ -262,6 +262,7 @@ def get_mcp_config() -> dict:
         "allow_write": allow_write,
         "endpoint": "/mcp/",
         "protocol": "streamable-http",
+        "tool_count": len(tools),
         "read_tools": [t["name"] for t in READ_TOOLS],
         "write_tools": [t["name"] for t in WRITE_TOOLS],
         "active_tools": [t["name"] for t in tools],

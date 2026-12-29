@@ -115,7 +115,7 @@ def update_backup_config(
     manual_keep: int | None = None,
     prune_now: bool = False,
     actor: str = "web",
-) -> dict[str, int]:
+) -> dict:
     cfg = get_backup_config()
     if auto_cypher_keep is not None:
         cfg["auto_cypher_keep"] = _validate_int_range("auto_cypher_keep", auto_cypher_keep)
@@ -124,10 +124,9 @@ def update_backup_config(
     if manual_keep is not None:
         cfg["manual_keep"] = _validate_int_range("manual_keep", manual_keep)
     _atomic_write_text(_config_path(), json.dumps(cfg, ensure_ascii=False, indent=2) + "\n")
-    if prune_now:
-        _prune_manual(cfg["manual_keep"])
+    pruned = _prune_manual(cfg["manual_keep"]) if prune_now else []
     audit("backup.config.update", actor=actor, details=cfg)
-    return cfg
+    return {"config": cfg, "pruned": pruned}
 
 
 def _scan_bucket(bucket: str) -> list[dict]:
@@ -154,12 +153,15 @@ def _scan_bucket(bucket: str) -> list[dict]:
                 sha = open(sha_path, encoding="utf-8").read().strip().split()[0]
             except OSError:
                 sha = ""
+        created = _iso_mtime(st.st_mtime)
         items.append({
             "bucket": bucket,
+            "name": name,
             "filename": name,
             "kind": _file_kind(name),
             "size": st.st_size,
-            "created_at": _iso_mtime(st.st_mtime),
+            "modified_at": created,
+            "created_at": created,
             "mtime": st.st_mtime,
             "has_sha256": bool(sha),
             "sha256": sha,
@@ -171,11 +173,18 @@ def _scan_bucket(bucket: str) -> list[dict]:
 
 
 def list_backups() -> dict:
+    auto_items = _scan_bucket("auto")
+    manual_items = _scan_bucket("manual")
     return {
         "config": get_backup_config(),
         "limits": {k: {"min": lo, "max": hi} for k, (lo, hi) in CONFIG_LIMITS.items()},
-        "auto": _scan_bucket("auto"),
-        "manual": _scan_bucket("manual"),
+        "auto": auto_items,
+        "manual": manual_items,
+        "counts": {
+            "auto_cypher": sum(1 for x in auto_items if x["kind"] in ("cypher", "sqlite")),
+            "auto_dump": sum(1 for x in auto_items if x["kind"] == "dump"),
+            "manual": len(manual_items),
+        },
     }
 
 
@@ -257,14 +266,26 @@ def create_manual_backup(tag: str = "", actor: str = "web") -> dict:
 
     cfg = get_backup_config()
     pruned = _prune_manual(cfg["manual_keep"])
-    audit("backup.manual.create", actor=actor, details={"filename": filename, "size": st.st_size, "pruned": pruned})
-    return {
+    with db.read_conn() as conn:
+        n_nodes = int(conn.execute("SELECT count(*) AS c FROM entities WHERE deleted_at IS NULL").fetchone()["c"])
+        n_rels = int(conn.execute("SELECT count(*) AS c FROM relations").fetchone()["c"])
+    created = _iso_mtime(st.st_mtime)
+    item = {
         "bucket": "manual",
+        "name": filename,
         "filename": filename,
         "kind": "sqlite",
         "size": st.st_size,
         "sha256": sha,
-        "created_at": _iso_mtime(st.st_mtime),
+        "modified_at": created,
+        "created_at": created,
+    }
+    audit("backup.manual.create", actor=actor, details={"filename": filename, "size": st.st_size, "pruned": pruned})
+    return {
+        **item,
+        "backup": item,
+        "nodes": n_nodes,
+        "relationships": n_rels,
         "pruned": pruned,
     }
 
@@ -289,4 +310,4 @@ def delete_backup(bucket: str, filename: str, actor: str = "web") -> dict:
         except OSError:
             pass
     audit("backup.delete", actor=actor, details={"bucket": bucket, "filename": filename})
-    return {"deleted": filename, "bucket": bucket}
+    return {"deleted": True, "name": filename, "filename": filename, "bucket": bucket}

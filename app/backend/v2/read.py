@@ -625,11 +625,12 @@ def get_section(ref: str) -> dict:
 def list_migrations() -> dict:
     with db.read_conn() as conn:
         rows = conn.execute("SELECT id, name, applied_at, props_json FROM migrations ORDER BY id ASC").fetchall()
+        meta = conn.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()
         items = [
             {"id": r["id"], "name": r["name"], "applied_at": r["applied_at"], **json.loads(r["props_json"] or "{}")}
             for r in rows
         ]
-    return {"items": items, "total": len(items)}
+    return {"items": items, "total": len(items), "schema_version": str(meta["value"]) if meta else None}
 
 
 def list_revisions(ref: str, limit: int = 50) -> list[dict]:
@@ -655,7 +656,17 @@ def assets_health() -> dict:
                 full = os.path.join(dirpath, fn)
                 rel = os.path.relpath(full, root).replace("\\", "/")
                 files.append({"path": "/uploads/" + rel, "size": os.path.getsize(full)})
-    return {"total": len(files), "referenced": len(files), "orphans": [], "missing": [], "total_size": sum(f["size"] for f in files)}
+    total = len(files)
+    total_size = sum(f["size"] for f in files)
+    return {
+        "total": total,
+        "referenced": total,
+        "orphans": [],
+        "dead_links": [],
+        "missing": [],
+        "total_size": total_size,
+        "stats": {"disk": total, "referenced": total, "orphans": 0, "dead_links": 0, "total_size": total_size},
+    }
 
 
 def delete_orphans(paths: list[str], confirm: bool = False, actor: str = "web") -> dict:
