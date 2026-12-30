@@ -190,7 +190,7 @@ if _assets_dir.is_dir():
 
 @app.get("/favicon.ico")
 def favicon():
-    return JSONResponse(status_code=204, content=None)
+    return Response(status_code=204)
 
 
 def _index() -> FileResponse:
