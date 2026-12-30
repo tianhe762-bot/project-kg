@@ -114,6 +114,13 @@ function clampInt(value: number | null, min: number, max: number, fallback: numb
   return Math.min(max, Math.max(min, num))
 }
 
+function backupKindLabel(kind: string): string {
+  if (kind === 'sqlite') return '.db 热备'
+  if (kind === 'json') return '.json 快照'
+  if (kind === 'dump') return '.dump 历史'
+  return '.cypher 历史'
+}
+
 function formatFileSize(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB'
   const mb = 1024 * 1024
@@ -418,7 +425,8 @@ onMounted(load)
           <div class="backup-top-title">
             <h2 class="panel-title">备份管理</h2>
             <span v-if="backups" class="panel-note">
-              自动在线 {{ backups.counts.auto_cypher }} · 自动停库 {{ backups.counts.auto_dump }} · 手动 {{ backups.counts.manual }}
+              自动热备 {{ backups.counts.auto_cypher }} · 手动热备 {{ backups.counts.manual }}
+              <template v-if="backups.counts.auto_dump > 0"> · 历史归档 {{ backups.counts.auto_dump }}</template>
             </span>
           </div>
           <NButton type="primary" size="small" :loading="creatingBackup" @click="onCreateManualBackup">
@@ -431,7 +439,7 @@ onMounted(load)
         <div class="backup-policy">
           <div class="policy-fields">
             <label class="policy-field">
-              <span class="policy-label">自动每日备份最大份数（1–30）</span>
+              <span class="policy-label">自动每日热备最大份数（1–30）</span>
               <NInputNumber
                 v-model:value="autoCypherKeep"
                 size="small"
@@ -443,7 +451,7 @@ onMounted(load)
             </label>
 
             <label class="policy-field">
-              <span class="policy-label">自动每周停库备份最大份数（0–10）</span>
+              <span class="policy-label">历史归档保留份数（0–10）</span>
               <NInputNumber
                 v-model:value="autoDumpKeep"
                 size="small"
@@ -496,7 +504,7 @@ onMounted(load)
               <span class="mono backup-name" :title="item.name">{{ item.name }}</span>
               <span>
                 <span class="kind-tag" :class="item.kind === 'dump' ? 'kind-tag--dump' : 'kind-tag--cypher'">
-                  {{ item.kind === 'dump' ? '.dump 停库' : '.cypher 在线' }}
+                  {{ backupKindLabel(item.kind) }}
                 </span>
               </span>
               <span class="mono backup-meta">{{ formatFileSize(item.size) }}</span>
@@ -526,7 +534,7 @@ onMounted(load)
               <span class="mono backup-name" :title="item.name">{{ item.name }}</span>
               <span>
                 <span class="kind-tag" :class="item.kind === 'dump' ? 'kind-tag--dump' : 'kind-tag--cypher'">
-                  {{ item.kind === 'dump' ? '.dump 停库' : '.cypher 在线' }}
+                  {{ backupKindLabel(item.kind) }}
                 </span>
               </span>
               <span class="mono backup-meta">{{ formatFileSize(item.size) }}</span>

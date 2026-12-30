@@ -1,6 +1,6 @@
 {
   "name": "project-kg-web",
-  "version": "3.2.2",
+  "version": "3.2.3",
   "private": true,
   "type": "module",
   "description": "project-kg v3 知识工作台前端",

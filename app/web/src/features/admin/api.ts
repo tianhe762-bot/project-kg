@@ -54,7 +54,7 @@ export interface BackupConfigResponse {
 export interface BackupFileItem {
   bucket: 'auto' | 'manual'
   name: string
-  kind: 'cypher' | 'dump'
+  kind: 'sqlite' | 'json' | 'cypher' | 'dump'
   size: number
   modified_at: string
 }

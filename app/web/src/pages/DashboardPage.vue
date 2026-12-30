@@ -102,7 +102,7 @@ const healthText = computed(() => {
 
 const healthDetail = computed(() => {
   const health = stats.value?.health
-  if (!health) return '尚未运行体检（graph_health_v2.py --save）'
+  if (!health) return '尚未运行健康体检'
   if (typeof health.passed === 'number' && typeof health.total === 'number') {
     return 'H 检查 ' + health.passed + ' / ' + health.total + ' 通过'
   }
